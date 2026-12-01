@@ -7,19 +7,11 @@ use crate::ui::theme::{
 };
 use egui::{Align2, Color32, FontId, Pos2, Rect, RichText, Sense, Stroke, StrokeKind};
 
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum PaletteKind {
-    Tap,
-    Dpad,
-    AimArea,
-    FreeLook,
-}
-
 pub struct EditorState {
     pub selected_id: Option<String>,
     pub awaiting_rebind_id: Option<String>,
-    pub dragging_palette: Option<PaletteKind>,
     pub capture_template_for: Option<String>,
+    pub status_msg: String,
 }
 
 impl Default for EditorState {
@@ -27,8 +19,8 @@ impl Default for EditorState {
         Self {
             selected_id: None,
             awaiting_rebind_id: None,
-            dragging_palette: None,
             capture_template_for: None,
+            status_msg: String::new(),
         }
     }
 }
@@ -36,6 +28,8 @@ impl Default for EditorState {
 pub struct EditorActions {
     pub close_and_save: bool,
     pub cancel_changes: bool,
+    pub export_profile: bool,
+    pub import_profile: bool,
 }
 
 pub fn draw_editor_panels(
@@ -46,6 +40,8 @@ pub fn draw_editor_panels(
     let mut actions = EditorActions {
         close_and_save: false,
         cancel_changes: false,
+        export_profile: false,
+        import_profile: false,
     };
 
     // Right side panel: Widget Palette + Property Inspector
@@ -295,11 +291,15 @@ pub fn draw_editor_panels(
                                         });
                                 });
                                 ui.horizontal(|ui| {
-                                    if ui.button("📸 Capture Icon").clicked() {
+                                    if ui.button("Capture Icon").clicked() {
                                         editor.capture_template_for = Some(sel_id.clone());
                                     }
                                     if icon_template.is_some() {
-                                        ui.label(RichText::new("✔ Template OK").color(ACCENT_GREEN).size(11.0));
+                                        ui.label(RichText::new("Template OK").color(ACCENT_GREEN).size(11.0));
+                                        if ui.small_button("Reset").clicked() {
+                                            *icon_template = None;
+                                            changed = true;
+                                        }
                                     } else {
                                         ui.label(RichText::new("Belum capture").color(ACCENT_AMBER).size(11.0));
                                     }
@@ -397,11 +397,17 @@ pub fn draw_editor_panels(
                                 .changed();
                             if *contextual {
                                 ui.horizontal(|ui| {
-                                    if ui.button("📸 Capture Header").clicked() {
+                                    if ui.button("Capture Header").clicked() {
                                         editor.capture_template_for = Some(sel_id.clone());
                                     }
                                     if icon_template.is_some() {
-                                        ui.label(RichText::new("✔ OK").color(ACCENT_GREEN).size(11.0));
+                                        ui.label(RichText::new("Template OK").color(ACCENT_GREEN).size(11.0));
+                                        if ui.small_button("Reset").clicked() {
+                                            *icon_template = None;
+                                            changed = true;
+                                        }
+                                    } else {
+                                        ui.label(RichText::new("Belum capture").color(ACCENT_AMBER).size(11.0));
                                     }
                                 });
                             }
@@ -415,13 +421,13 @@ pub fn draw_editor_panels(
 
                     ui.add_space(6.0);
                     ui.horizontal(|ui| {
-                        if ui.button("⧉ Duplikat").clicked() {
+                        if ui.button("Duplikat").clicked() {
                             if let Some(new_id) = profile_mgr.duplicate_widget(&sel_id) {
                                 editor.selected_id = Some(new_id);
                             }
                         }
                         if ui
-                            .add(egui::Button::new(RichText::new("🗑 Hapus").color(Color32::WHITE)).fill(ACCENT_RED))
+                            .add(egui::Button::new(RichText::new("Hapus").color(Color32::WHITE)).fill(ACCENT_RED))
                             .clicked()
                         {
                             profile_mgr.remove_widget(&sel_id);
@@ -448,7 +454,7 @@ pub fn draw_editor_panels(
                     .inner_margin(8.0)
                     .show(ui, |ui| {
                         ui.label(
-                            RichText::new("⚠ Konflik Tombol Terdeteksi:")
+                            RichText::new("! Konflik Tombol Terdeteksi:")
                                 .strong()
                                 .color(ACCENT_RED)
                                 .size(11.5),
@@ -473,21 +479,31 @@ pub fn draw_editor_panels(
         )
         .show(ui, |ui| {
             ui.horizontal(|ui| {
-                if ui.button("↶ Undo (Ctrl+Z)").clicked() {
+                if ui.button("Undo (Ctrl+Z)").clicked() {
                     profile_mgr.undo();
                 }
-                if ui.button("↷ Redo (Ctrl+Y)").clicked() {
+                if ui.button("Redo (Ctrl+Y)").clicked() {
                     profile_mgr.redo();
                 }
-                if ui.button("↺ Reset").clicked() {
+                if ui.button("Reset").clicked() {
                     let _ = profile_mgr.reload_active();
                     editor.selected_id = None;
+                }
+                ui.separator();
+                if ui.button("Export JSON").clicked() {
+                    actions.export_profile = true;
+                }
+                if ui.button("Import JSON").clicked() {
+                    actions.import_profile = true;
+                }
+                if !editor.status_msg.is_empty() {
+                    ui.label(RichText::new(&editor.status_msg).size(11.0).color(ACCENT_CYAN));
                 }
 
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui
                         .add(
-                            egui::Button::new(RichText::new("✔ Simpan & Terapkan").color(Color32::BLACK).strong())
+                            egui::Button::new(RichText::new("Simpan & Terapkan").color(Color32::BLACK).strong())
                                 .fill(ACCENT_GREEN),
                         )
                         .clicked()

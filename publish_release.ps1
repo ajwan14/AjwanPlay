@@ -22,6 +22,7 @@ $ZipPath = Join-Path $PSScriptRoot "dist\$ZipName"
 if (-not (Test-Path $ZipPath)) {
     throw "ZIP tidak ditemukan di $ZipPath"
 }
+$Sha256 = (Get-FileHash -Algorithm SHA256 $ZipPath).Hash
 
 $hdr = @{
     Authorization = "Bearer $Token"
@@ -35,7 +36,7 @@ try {
     Write-Host "Mengganti asset & Build ID pada release yang sudah ada ($Tag -> $BuildId)..."
     $patchBody = @{
         name = "AjwanPlay $Tag (Build $BuildId)"
-        body = "AjwanPlay $Tag Portable by ajwan1401`nBuild ID: $BuildId`n- Clean UI/UX tanpa missing-glyph icon`n- Koneksi HP stabil (60fps + clean socket)`n- Smart Loot F/G/H, Smart Fire Mode B, Scope Adjust Scroll"
+        body = "AjwanPlay $Tag Portable by ajwan1401`nBuild ID: $BuildId`nSHA256: $Sha256`n- Clean UI/UX tanpa missing-glyph icon`n- Koneksi HP stabil (60fps + clean socket)`n- Smart Loot F/G/H, Smart Fire Mode B, Scope Adjust Scroll"
     } | ConvertTo-Json
     $rel = Invoke-RestMethod -Method Patch -Uri "https://api.github.com/repos/$Owner/$Repo/releases/$($rel.id)" -Headers $hdr -Body $patchBody -ContentType "application/json"
     foreach ($a in $rel.assets) {
@@ -46,7 +47,7 @@ try {
     $relBody = @{
         tag_name   = $Tag
         name       = "AjwanPlay $Tag (Build $BuildId)"
-        body       = "AjwanPlay $Tag Portable by ajwan1401`nBuild ID: $BuildId"
+        body       = "AjwanPlay $Tag Portable by ajwan1401`nBuild ID: $BuildId`nSHA256: $Sha256"
         draft      = $false
         prerelease = $false
     } | ConvertTo-Json

@@ -115,25 +115,47 @@ public class ScreenEncoder {
         }
     }
 
-    private boolean encodeSession(DataOutputStream dos, int rawW, int rawH, int encW, int encH) throws Exception {
-        MediaFormat format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, encW, encH);
-        format.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
-        format.setInteger(MediaFormat.KEY_BIT_RATE, bitrate);
-        format.setInteger(MediaFormat.KEY_FRAME_RATE, fps);
-        format.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1);
+    private MediaCodec configureEncoderWithFallback(int encW, int encH) throws IOException {
+        MediaFormat primary = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, encW, encH);
+        primary.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
+        primary.setInteger(MediaFormat.KEY_BIT_RATE, bitrate);
+        primary.setInteger(MediaFormat.KEY_FRAME_RATE, fps);
+        primary.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1);
         if (Build.VERSION.SDK_INT >= 23) {
-            format.setInteger(MediaFormat.KEY_OPERATING_RATE, fps);
+            primary.setInteger(MediaFormat.KEY_OPERATING_RATE, fps);
         }
         if (Build.VERSION.SDK_INT >= 29) {
-            format.setInteger(MediaFormat.KEY_MAX_B_FRAMES, 0);
+            primary.setInteger(MediaFormat.KEY_MAX_B_FRAMES, 0);
         }
         if (Build.VERSION.SDK_INT >= 30) {
-            format.setInteger(MediaFormat.KEY_LOW_LATENCY, 1);
+            primary.setInteger(MediaFormat.KEY_LOW_LATENCY, 1);
         }
-        format.setInteger(MediaFormat.KEY_PRIORITY, 0);
+        primary.setInteger(MediaFormat.KEY_PRIORITY, 0);
 
         MediaCodec codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC);
-        codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
+        try {
+            codec.configure(primary, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
+            return codec;
+        } catch (Exception firstErr) {
+            System.err.println("[ScreenEncoder] Primary H.264 format rejected, using safe fallback: " + firstErr.getMessage());
+            try {
+                codec.release();
+            } catch (Exception ignored) {
+            }
+            MediaFormat fallback = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, encW, encH);
+            fallback.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
+            fallback.setInteger(MediaFormat.KEY_BIT_RATE, Math.min(bitrate, 6_000_000));
+            fallback.setInteger(MediaFormat.KEY_FRAME_RATE, Math.min(fps, 60));
+            fallback.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2);
+
+            MediaCodec safeCodec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC);
+            safeCodec.configure(fallback, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
+            return safeCodec;
+        }
+    }
+
+    private boolean encodeSession(DataOutputStream dos, int rawW, int rawH, int encW, int encH) throws Exception {
+        MediaCodec codec = configureEncoderWithFallback(encW, encH);
         Surface inputSurface = codec.createInputSurface();
         codec.start();
 
@@ -146,7 +168,12 @@ public class ScreenEncoder {
                 virtualDisplay = createVirtualDisplay(inputSurface, encW, encH);
             }
             if (virtualDisplay == null) {
-                displayToken = createSurfaceControlDisplay(inputSurface, rawW, rawH, encW, encH);
+                try {
+                    displayToken = createSurfaceControlDisplay(inputSurface, rawW, rawH, encW, encH);
+                } catch (Exception scErr) {
+                    System.err.println("[ScreenEncoder] SurfaceControl fallback to VirtualDisplay: " + scErr.getMessage());
+                    virtualDisplay = createVirtualDisplay(inputSurface, encW, encH);
+                }
             }
 
             MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();

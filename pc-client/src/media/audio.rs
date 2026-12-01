@@ -1,14 +1,27 @@
 use std::io::Read;
 use std::net::TcpStream;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 use windows::Win32::Media::Audio::*;
 use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CLSCTX_ALL, COINIT_MULTITHREADED};
 
+pub fn apply_pcm_gain(src: &[u8], dst: *mut u8, gain: f32) {
+    let sample_count = src.len() / 2;
+    let out = unsafe { std::slice::from_raw_parts_mut(dst as *mut i16, sample_count) };
+    for (i, chunk) in src.chunks_exact(2).enumerate() {
+        let s = i16::from_le_bytes([chunk[0], chunk[1]]) as f32;
+        out[i] = (s * gain).clamp(i16::MIN as f32, i16::MAX as f32) as i16;
+    }
+}
+
 /// Connects to Android Agent audio socket (48kHz 16-bit stereo PCM)
 /// and plays it smoothly through the default Windows WASAPI audio device.
-pub fn run_audio_stream(addr: String, muted: Arc<AtomicBool>) -> Result<(), String> {
+pub fn run_audio_stream(
+    addr: String,
+    muted: Arc<AtomicBool>,
+    volume_bits: Arc<AtomicU32>,
+) -> Result<(), String> {
     let mut stream = TcpStream::connect(&addr).map_err(|e| format!("Audio connect failed: {e}"))?;
     let _ = stream.set_nodelay(true);
 
@@ -102,14 +115,17 @@ pub fn run_audio_stream(addr: String, muted: Arc<AtomicBool>) -> Result<(), Stri
                 if let Ok(dst) = render_client.GetBuffer(to_write as u32) {
                     let byte_count = to_write * 4;
                     let src_offset = offset_frames * 4;
-                    if muted.load(Ordering::Relaxed) {
+                    let gain = f32::from_bits(volume_bits.load(Ordering::Relaxed)).clamp(0.0, 1.5);
+                    if muted.load(Ordering::Relaxed) || gain <= 0.001 {
                         std::ptr::write_bytes(dst, 0, byte_count);
-                    } else {
+                    } else if (gain - 1.0).abs() < 0.01 {
                         std::ptr::copy_nonoverlapping(
                             carry.as_ptr().add(src_offset),
                             dst,
                             byte_count,
                         );
+                    } else {
+                        apply_pcm_gain(&carry[src_offset..src_offset + byte_count], dst, gain);
                     }
                     let _ = render_client.ReleaseBuffer(to_write as u32, 0);
                     offset_frames += to_write;

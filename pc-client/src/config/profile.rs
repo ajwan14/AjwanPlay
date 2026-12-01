@@ -217,6 +217,7 @@ impl MappingWidget {
         }
     }
 
+    #[allow(dead_code)]
     pub fn label(&self) -> &str {
         match self {
             Self::Dpad { label, .. }

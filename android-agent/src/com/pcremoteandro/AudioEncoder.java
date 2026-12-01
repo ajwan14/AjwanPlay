@@ -41,8 +41,8 @@ public class AudioEncoder {
                     break;
                 }
             }
-        } catch (IOException ignored) {
-            // Client disconnected
+        } catch (Exception e) {
+            System.err.println("[AudioEncoder] Audio stream stopped/unsupported: " + e.getMessage());
         } finally {
             try {
                 record.stop();

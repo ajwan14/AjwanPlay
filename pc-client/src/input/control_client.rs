@@ -5,6 +5,7 @@ use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex};
 
 const PKT_TOUCH: u8 = 0x01;
+#[allow(dead_code)]
 const PKT_KEY: u8 = 0x02;
 const PKT_POWER: u8 = 0x03;
 
@@ -117,6 +118,7 @@ impl ControlClient {
         }
     }
 
+    #[allow(dead_code)]
     pub fn send_key(&self, android_keycode: i32, down: bool) {
         let mut buf = [0u8; 6];
         buf[0] = PKT_KEY;

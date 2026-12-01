@@ -104,6 +104,7 @@ impl PointerPool {
         packets
     }
 
+    #[allow(dead_code)]
     pub fn active_count(&self) -> usize {
         self.slots.iter().filter(|s| s.active).count()
     }

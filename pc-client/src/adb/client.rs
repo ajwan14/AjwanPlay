@@ -108,14 +108,14 @@ impl AdbClient {
         self.run_adb(&["-s", serial, "push", &agent_jar.to_string_lossy(), "/data/local/tmp/agent.jar"])?;
         let _ = self
             .adb_cmd()
-            .args(["-s", serial, "shell", "pkill -f com.pcremoteandro.Agent"])
+            .args(["-s", serial, "shell", "pkill -9 -u shell -f com.pcremoteandro.Agent; sleep 0.3"])
             .output();
         self.run_adb(&["-s", serial, "forward", &format!("tcp:{VIDEO_PORT}"), "localabstract:pcremoteandro_video"])?;
         self.run_adb(&["-s", serial, "forward", &format!("tcp:{CONTROL_PORT}"), "localabstract:pcremoteandro_control"])?;
         self.run_adb(&["-s", serial, "forward", &format!("tcp:{AUDIO_PORT}"), "localabstract:pcremoteandro_audio"])?;
 
         let cmd = format!(
-            "CLASSPATH=/data/local/tmp/agent.jar app_process / com.pcremoteandro.Agent {width} {height} {fps} {bitrate}"
+            "CLASSPATH=/data/local/tmp/agent.jar app_process / --nice-name=pcremoteandro com.pcremoteandro.Agent {width} {height} {fps} {bitrate}"
         );
         self.adb_cmd()
             .args(["-s", serial, "shell", &cmd])

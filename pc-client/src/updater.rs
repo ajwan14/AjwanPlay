@@ -8,11 +8,19 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const BUILD_ID: &str = env!("AJWAN_BUILD_ID");
 
+fn default_true() -> bool {
+    true
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UpdateConfig {
     pub update_url: String,
     #[serde(default)]
     pub last_asset_updated_at: String,
+    #[serde(default)]
+    pub last_wireless_ip: String,
+    #[serde(default = "default_true")]
+    pub auto_check_update: bool,
 }
 
 impl Default for UpdateConfig {
@@ -20,6 +28,8 @@ impl Default for UpdateConfig {
         Self {
             update_url: "https://api.github.com/repos/ajwan14/AjwanPlay/releases/latest".to_string(),
             last_asset_updated_at: String::new(),
+            last_wireless_ip: String::new(),
+            auto_check_update: true,
         }
     }
 }
@@ -120,13 +130,13 @@ pub fn has_update_for(
     false
 }
 
-fn extract_build_id(body: &str) -> String {
+fn extract_field(body: &str, prefix: &str) -> String {
     for line in body.lines() {
         let trimmed = line.trim();
-        if let Some(rest) = trimmed.strip_prefix("Build ID:") {
-            let id = rest.trim();
-            if !id.is_empty() {
-                return id.to_string();
+        if let Some(rest) = trimmed.strip_prefix(prefix) {
+            let val = rest.trim();
+            if !val.is_empty() {
+                return val.to_string();
             }
         }
     }
@@ -168,9 +178,9 @@ pub fn parse_manifest_response(body: &str) -> Result<VersionManifest, String> {
             .ok_or_else(|| "Asset .zip tidak ditemukan di GitHub Release".to_string())?;
         return Ok(VersionManifest {
             version: gh.tag_name.trim_start_matches('v').to_string(),
-            build_id: extract_build_id(&gh.body),
+            build_id: extract_field(&gh.body, "Build ID:"),
             zip_url: asset.browser_download_url.clone(),
-            sha256: String::new(),
+            sha256: extract_field(&gh.body, "SHA256:"),
             notes: gh.body.lines().next().unwrap_or("GitHub Release").to_string(),
             asset_updated_at: asset.updated_at.clone(),
         });
@@ -234,23 +244,30 @@ pub fn download_and_apply_update(manifest: &VersionManifest) -> Result<(), Strin
     let pid = std::process::id();
     let script = format!(
         r#"
-$ErrorActionPreference = 'SilentlyContinue'
-Wait-Process -Id {pid} -Timeout 10
+$ErrorActionPreference = 'Stop'
+Wait-Process -Id {pid} -Timeout 10 -ErrorAction SilentlyContinue
 Start-Sleep -Milliseconds 400
 $src = "{}"
 $dst = "{}"
-Copy-Item -Force "$src\AjwanPlay.exe" "$dst\AjwanPlay.exe"
-Copy-Item -Force "$src\README.txt" "$dst\README.txt"
-Copy-Item -Force "$src\LICENSE.txt" "$dst\LICENSE.txt"
-if (Test-Path "$src\android-agent\build\agent.jar") {{
-    New-Item -ItemType Directory -Force -Path "$dst\android-agent\build" | Out-Null
-    Copy-Item -Force "$src\android-agent\build\agent.jar" "$dst\android-agent\build\agent.jar"
+$exe = "$dst\AjwanPlay.exe"
+$bak = "$dst\AjwanPlay.exe.bak"
+if (Test-Path $exe) {{ Copy-Item -Force $exe $bak }}
+try {{
+    Copy-Item -Force "$src\AjwanPlay.exe" $exe
+    if (Test-Path "$src\README.txt") {{ Copy-Item -Force "$src\README.txt" "$dst\README.txt" }}
+    if (Test-Path "$src\LICENSE.txt") {{ Copy-Item -Force "$src\LICENSE.txt" "$dst\LICENSE.txt" }}
+    if (Test-Path "$src\android-agent\build\agent.jar") {{
+        New-Item -ItemType Directory -Force -Path "$dst\android-agent\build" | Out-Null
+        Copy-Item -Force "$src\android-agent\build\agent.jar" "$dst\android-agent\build\agent.jar"
+    }}
+    if (Test-Path "$src\platform-tools") {{
+        New-Item -ItemType Directory -Force -Path "$dst\platform-tools" | Out-Null
+        Copy-Item -Force "$src\platform-tools\*" "$dst\platform-tools\"
+    }}
+}} catch {{
+    if (Test-Path $bak) {{ Copy-Item -Force $bak $exe }}
 }}
-if (Test-Path "$src\platform-tools") {{
-    New-Item -ItemType Directory -Force -Path "$dst\platform-tools" | Out-Null
-    Copy-Item -Force "$src\platform-tools\*" "$dst\platform-tools\"
-}}
-Start-Process -FilePath "$dst\AjwanPlay.exe"
+Start-Process -FilePath $exe
 "#,
         stage_dir.display(),
         exe_dir.display()
@@ -297,7 +314,7 @@ mod tests {
     fn github_release_json_parses_to_manifest() {
         let gh_json = r#"{
             "tag_name": "v0.2.1",
-            "body": "Fix aim & loot\r\nBuild ID: b20261201-164500\r\nDetails...",
+            "body": "Fix aim & loot\r\nBuild ID: b20261201-164500\r\nSHA256: ABCDEF123456\r\nDetails...",
             "assets": [
                 {"name": "AjwanPlay-v0.2.1-win64-portable.zip", "browser_download_url": "https://github.com/ajwan1401/AjwanPlay/releases/download/v0.2.1/AjwanPlay-v0.2.1-win64-portable.zip"}
             ]
@@ -305,6 +322,7 @@ mod tests {
         let m = parse_manifest_response(gh_json).unwrap();
         assert_eq!(m.version, "0.2.1");
         assert_eq!(m.build_id, "b20261201-164500");
+        assert_eq!(m.sha256, "ABCDEF123456");
         assert!(m.zip_url.ends_with(".zip"));
         assert_eq!(m.notes, "Fix aim & loot");
     }
@@ -321,7 +339,7 @@ mod tests {
         };
         let cfg = UpdateConfig {
             update_url: "https://example.com/latest".to_string(),
-            last_asset_updated_at: String::new(),
+            ..UpdateConfig::default()
         };
         assert!(has_update_for(&manifest, &cfg, "0.1.0", "b20261201-160000"));
         assert!(!has_update_for(&manifest, &cfg, "0.1.0", "b20261201-170000"));

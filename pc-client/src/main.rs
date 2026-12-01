@@ -3,6 +3,7 @@
 mod adb;
 mod config;
 mod input;
+mod ios;
 mod media;
 mod ui;
 mod updater;
@@ -10,10 +11,11 @@ mod vision;
 
 use adb::client::{AdbClient, AUDIO_PORT, CONTROL_PORT, VIDEO_PORT};
 use config::manager::ProfileManager;
-use config::profile::MappingWidget;
+use config::profile::{KeymapProfile, MappingWidget};
 use input::control_client::ControlClient;
 use input::keymap_engine::{DirectTouchAction, KeymapEngine};
 use input::raw_input::{read_raw_mouse_delta, register_raw_mouse, set_cursor_locked, vk_to_name};
+use ios::{list_usb_devices, local_lan_ip, DevicePlatform};
 use media::audio::run_audio_stream;
 use media::d3d11::D3d11Context;
 use media::decoder::{run_video_stream, DecodedFrame, WM_APP_NEW_FRAME};
@@ -21,15 +23,18 @@ use ui::key_hint_hud::draw_key_hint_hud;
 use ui::keymap_editor::{draw_editor_canvas, draw_editor_panels, EditorState};
 use ui::theme::{apply_gaming_theme, BG_DARK, TEXT_MUTED};
 use ui::toolbar::{
-    draw_about_modal, draw_sensitivity_modal, draw_top_toolbar, draw_update_modal,
-    draw_wireless_modal, UpdateModalState, WirelessModalState,
+    draw_about_modal, draw_sensitivity_modal, draw_top_toolbar, draw_tutorial_modal,
+    draw_update_modal, draw_wireless_modal, TutorialModalState, UpdateModalState,
+    WirelessModalState,
 };
-use updater::load_update_config;
+use updater::{check_for_update, has_update, load_update_config, VersionManifest};
 use vision::smart_detector::{extract_edge_signature, SmartDetector};
 
 use egui::{ColorImage, Event, Key, Modifiers, PointerButton, Pos2, Rect, TextureHandle, TextureOptions, Vec2};
+use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::process::Command;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use windows::core::{w, PCWSTR};
@@ -53,14 +58,24 @@ struct AppState {
     last_rgba: Vec<u8>,
     latest_frame: Arc<Mutex<Option<DecodedFrame>>>,
     connected_device: Arc<Mutex<Option<String>>>,
+    available_devices: Arc<Mutex<Vec<String>>>,
+    selected_device: Arc<Mutex<Option<String>>>,
+    ios_devices: Arc<Mutex<Vec<String>>>,
+    ios_usbmuxd_ok: Arc<AtomicBool>,
+    platform: DevicePlatform,
+    lan_ip: String,
     last_error: Arc<Mutex<Option<String>>>,
     audio_muted: Arc<AtomicBool>,
+    audio_volume: f32,
+    audio_volume_bits: Arc<AtomicU32>,
     phone_screen_on: bool,
     show_hud: bool,
     editor_mode: bool,
     editor_state: EditorState,
     wireless_modal: WirelessModalState,
     update_modal: UpdateModalState,
+    tutorial_modal: TutorialModalState,
+    startup_update: Arc<Mutex<Option<VersionManifest>>>,
     sens_modal_open: bool,
     about_modal_open: bool,
     fps_count: u32,
@@ -200,6 +215,31 @@ impl AppState {
             .lock()
             .ok()
             .and_then(|g| g.clone());
+        let avail_devs = self
+            .available_devices
+            .lock()
+            .ok()
+            .map(|g| g.clone())
+            .unwrap_or_default();
+        let ios_devs = self
+            .ios_devices
+            .lock()
+            .ok()
+            .map(|g| g.clone())
+            .unwrap_or_default();
+        let usbmuxd_ok = self.ios_usbmuxd_ok.load(Ordering::Relaxed);
+        let startup_upd = self
+            .startup_update
+            .lock()
+            .ok()
+            .and_then(|g| g.clone());
+        if self.update_modal.latest.is_none() {
+            if let Some(ref m) = startup_upd {
+                self.update_modal.status_msg = format!("Update tersedia: v{} ({})", m.version, m.notes);
+                self.update_modal.latest = Some(m.clone());
+            }
+        }
+        let update_available = startup_upd.is_some();
         let aim_mode = self.engine.is_aim_mode();
         let audio_muted = self.audio_muted.load(Ordering::Relaxed);
 
@@ -211,7 +251,10 @@ impl AppState {
             if !(self.fullscreen && aim_mode && !self.editor_mode) {
                 toolbar_actions = Some(draw_top_toolbar(
                     ui,
+                    self.platform,
                     dev_label.as_deref(),
+                    &avail_devs,
+                    &ios_devs,
                     self.current_fps,
                     aim_mode,
                     self.editor_mode,
@@ -219,6 +262,7 @@ impl AppState {
                     audio_muted,
                     self.phone_screen_on,
                     self.fullscreen,
+                    update_available,
                     &mut self.profile_mgr,
                 ));
             }
@@ -233,8 +277,22 @@ impl AppState {
 
             draw_wireless_modal(ui.ctx(), &mut self.wireless_modal);
             draw_update_modal(ui.ctx(), &mut self.update_modal);
-            draw_sensitivity_modal(ui.ctx(), &mut self.sens_modal_open, &mut self.profile_mgr);
+            draw_sensitivity_modal(
+                ui.ctx(),
+                &mut self.sens_modal_open,
+                &mut self.audio_volume,
+                &mut self.profile_mgr,
+            );
+            self.audio_volume_bits
+                .store(self.audio_volume.to_bits(), Ordering::Relaxed);
             draw_about_modal(ui.ctx(), &mut self.about_modal_open);
+            draw_tutorial_modal(
+                ui.ctx(),
+                &mut self.tutorial_modal,
+                usbmuxd_ok,
+                &ios_devs,
+                &self.lan_ip,
+            );
 
             egui::CentralPanel::default()
                 .frame(egui::Frame::new().fill(BG_DARK).inner_margin(0.0))
@@ -280,10 +338,18 @@ impl AppState {
                                     .color(ui::theme::ACCENT_RED)
                                     .size(14.0),
                                 );
+                            } else if self.platform == DevicePlatform::IosMirror {
+                                ui.label(
+                                    egui::RichText::new(
+                                        "Mode iPhone (iOS Mirror) aktif — Klik 'Tutorial' di toolbar untuk panduan Screen Mirroring & USB",
+                                    )
+                                    .color(TEXT_MUTED)
+                                    .size(15.0),
+                                );
                             } else {
                                 ui.label(
                                     egui::RichText::new(
-                                        "AjwanPlay — Hubungkan Android via USB (USB Debugging ON)",
+                                        "AjwanPlay — Hubungkan Android via USB (USB Debugging ON) atau klik 'Tutorial'",
                                     )
                                     .color(TEXT_MUTED)
                                     .size(16.0),
@@ -338,6 +404,17 @@ impl AppState {
             if act.open_about_modal {
                 self.about_modal_open = !self.about_modal_open;
             }
+            if act.open_tutorial_modal {
+                self.tutorial_modal.open = !self.tutorial_modal.open;
+            }
+            if let Some(plat) = act.switch_platform {
+                self.platform = plat;
+            }
+            if let Some(dev) = act.select_device {
+                if let Ok(mut g) = self.selected_device.lock() {
+                    *g = Some(dev);
+                }
+            }
             if act.take_screenshot && !self.last_rgba.is_empty() {
                 let _ = save_screenshot_png(self.video_size.0, self.video_size.1, &self.last_rgba);
             }
@@ -354,8 +431,52 @@ impl AppState {
                 self.editor_mode = false;
                 self.editor_state.awaiting_rebind_id = None;
                 self.sync_cursor_lock(hwnd);
+            } else if ed.export_profile {
+                if let Some(path) = pick_json_file_dialog(true, &self.profile_mgr.active.profile_name) {
+                    match self.profile_mgr.active.save_to_file(&path) {
+                        Ok(()) => self.editor_state.status_msg = format!("Export OK: {}", path.display()),
+                        Err(e) => self.editor_state.status_msg = e,
+                    }
+                }
+            } else if ed.import_profile {
+                if let Some(path) = pick_json_file_dialog(false, "profile") {
+                    match KeymapProfile::load_from_file(&path) {
+                        Ok(prof) => {
+                            self.profile_mgr.active = prof;
+                            let _ = self.profile_mgr.save_active();
+                            self.editor_state.status_msg = format!("Import OK: {}", path.display());
+                        }
+                        Err(e) => self.editor_state.status_msg = e,
+                    }
+                }
             }
         }
+    }
+}
+
+fn pick_json_file_dialog(save: bool, default_name: &str) -> Option<PathBuf> {
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let safe_name: String = default_name
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-')
+        .collect();
+    let script = if save {
+        format!(
+            "Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.SaveFileDialog; $d.Filter = 'JSON (*.json)|*.json'; $d.FileName = '{safe_name}.json'; if ($d.ShowDialog() -eq 'OK') {{ $d.FileName }}"
+        )
+    } else {
+        "Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.OpenFileDialog; $d.Filter = 'JSON (*.json)|*.json'; if ($d.ShowDialog() -eq 'OK') { $d.FileName }".to_string()
+    };
+    let out = Command::new("powershell")
+        .creation_flags(CREATE_NO_WINDOW)
+        .args(["-NoProfile", "-STA", "-Command", &script])
+        .output()
+        .ok()?;
+    let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    if s.is_empty() {
+        None
+    } else {
+        Some(PathBuf::from(s))
     }
 }
 
@@ -406,8 +527,30 @@ fn main() {
     let control = ControlClient::new();
     let latest_frame = Arc::new(Mutex::new(None::<DecodedFrame>));
     let connected_device = Arc::new(Mutex::new(None::<String>));
+    let available_devices = Arc::new(Mutex::new(Vec::<String>::new()));
+    let selected_device = Arc::new(Mutex::new(None::<String>));
+    let ios_devices = Arc::new(Mutex::new(Vec::<String>::new()));
+    let ios_usbmuxd_ok = Arc::new(AtomicBool::new(false));
     let last_error = Arc::new(Mutex::new(None::<String>));
     let audio_muted = Arc::new(AtomicBool::new(false));
+    let audio_volume_bits = Arc::new(AtomicU32::new(1.0f32.to_bits()));
+    let startup_update = Arc::new(Mutex::new(None::<VersionManifest>));
+    let update_cfg = load_update_config();
+    let lan_ip = local_lan_ip();
+
+    if update_cfg.auto_check_update {
+        let cfg_clone = update_cfg.clone();
+        let upd_slot = startup_update.clone();
+        std::thread::spawn(move || {
+            if let Ok(m) = check_for_update(&cfg_clone.update_url) {
+                if has_update(&m, &cfg_clone) {
+                    if let Ok(mut g) = upd_slot.lock() {
+                        *g = Some(m);
+                    }
+                }
+            }
+        });
+    }
 
     unsafe {
         let hinstance = GetModuleHandleW(None).unwrap();
@@ -460,20 +603,35 @@ fn main() {
             last_rgba: Vec::new(),
             latest_frame: latest_frame.clone(),
             connected_device: connected_device.clone(),
+            available_devices: available_devices.clone(),
+            selected_device: selected_device.clone(),
+            ios_devices: ios_devices.clone(),
+            ios_usbmuxd_ok: ios_usbmuxd_ok.clone(),
+            platform: DevicePlatform::Android,
+            lan_ip,
             last_error: last_error.clone(),
             audio_muted: audio_muted.clone(),
+            audio_volume: 1.0,
+            audio_volume_bits: audio_volume_bits.clone(),
             phone_screen_on: true,
             show_hud: true,
             editor_mode: false,
             editor_state: EditorState::default(),
-            wireless_modal: WirelessModalState::default(),
+            wireless_modal: WirelessModalState {
+                open: false,
+                ip_port: update_cfg.last_wireless_ip.clone(),
+                pair_code: String::new(),
+                status_msg: String::new(),
+            },
             update_modal: UpdateModalState {
                 open: false,
-                config: load_update_config(),
+                config: update_cfg,
                 latest: None,
                 status_msg: String::new(),
                 is_error: false,
             },
+            tutorial_modal: TutorialModalState::default(),
+            startup_update,
             sens_modal_open: false,
             about_modal_open: false,
             fps_count: 0,
@@ -494,11 +652,16 @@ fn main() {
         let _ = register_raw_mouse(hwnd);
         let hwnd_raw = hwnd.0 as isize;
 
-        // Background ADB & streaming connector
+        // Background ADB & streaming connector (+ iOS USB polling)
         let ctrl_bg = control;
         let audio_muted_bg = audio_muted;
+        let audio_vol_bg = audio_volume_bits;
         let frame_slot_bg = latest_frame;
         let dev_slot_bg = connected_device;
+        let avail_slot_bg = available_devices;
+        let sel_slot_bg = selected_device;
+        let ios_slot_bg = ios_devices;
+        let ios_ok_bg = ios_usbmuxd_ok;
         let err_slot_bg = last_error;
         std::thread::spawn(move || {
             let adb = AdbClient::discover();
@@ -508,14 +671,33 @@ fn main() {
             }
 
             loop {
+                let (mux_ok, ios_list) = list_usb_devices();
+                ios_ok_bg.store(mux_ok, Ordering::Relaxed);
+                if let Ok(mut g) = ios_slot_bg.lock() {
+                    *g = ios_list.into_iter().map(|d| d.udid).collect();
+                }
+
                 if let Ok(devices) = adb.list_devices() {
-                    if let Some(dev) = devices.into_iter().find(|d| d.state == "device") {
+                    let online: Vec<String> = devices
+                        .into_iter()
+                        .filter(|d| d.state == "device")
+                        .map(|d| d.serial)
+                        .collect();
+                    if let Ok(mut g) = avail_slot_bg.lock() {
+                        *g = online.clone();
+                    }
+                    let preferred = sel_slot_bg.lock().ok().and_then(|g| g.clone());
+                    let chosen = preferred
+                        .filter(|s| online.contains(s))
+                        .or_else(|| online.into_iter().next());
+
+                    if let Some(serial) = chosen {
                         if let Some(ref jar) = agent_path {
                             if let Ok(mut g) = dev_slot_bg.lock() {
-                                *g = Some(dev.serial.clone());
+                                *g = Some(serial.clone());
                             }
                             if let Ok(mut child) =
-                                adb.push_and_launch_agent(&dev.serial, jar, 1600, 720, 90, 10_000_000)
+                                adb.push_and_launch_agent(&serial, jar, 1600, 720, 60, 10_000_000)
                             {
                                 if let Some(stdout) = child.stdout.take() {
                                     use std::io::{BufRead, BufReader};
@@ -534,8 +716,13 @@ fn main() {
                                 std::thread::sleep(Duration::from_millis(300));
                                 let _ = ctrl_bg.connect(&format!("127.0.0.1:{CONTROL_PORT}"));
                                 let muted_flag = audio_muted_bg.clone();
+                                let vol_bits = audio_vol_bg.clone();
                                 std::thread::spawn(move || {
-                                    let _ = run_audio_stream(format!("127.0.0.1:{AUDIO_PORT}"), muted_flag);
+                                    let _ = run_audio_stream(
+                                        format!("127.0.0.1:{AUDIO_PORT}"),
+                                        muted_flag,
+                                        vol_bits,
+                                    );
                                 });
                                 for attempt in 0..8 {
                                     match run_video_stream(
