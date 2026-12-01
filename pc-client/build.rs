@@ -4,6 +4,7 @@ use std::process::Command;
 fn main() {
     println!("cargo:rerun-if-changed=assets/ajwanplay.rc");
     println!("cargo:rerun-if-changed=assets/ajwanplay.ico");
+    println!("cargo:rerun-if-env-changed=AJWAN_BUILD_ID");
 
     let build_id = std::env::var("AJWAN_BUILD_ID").unwrap_or_else(|_| {
         let secs = std::time::SystemTime::now()

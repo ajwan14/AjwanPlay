@@ -260,12 +260,15 @@ try {{
         New-Item -ItemType Directory -Force -Path "$dst\android-agent\build" | Out-Null
         Copy-Item -Force "$src\android-agent\build\agent.jar" "$dst\android-agent\build\agent.jar"
     }}
-    if (Test-Path "$src\platform-tools") {{
-        New-Item -ItemType Directory -Force -Path "$dst\platform-tools" | Out-Null
-        Copy-Item -Force "$src\platform-tools\*" "$dst\platform-tools\"
-    }}
 }} catch {{
     if (Test-Path $bak) {{ Copy-Item -Force $bak $exe }}
+}}
+if (Test-Path "$src\platform-tools") {{
+    try {{
+        Stop-Process -Name "adb" -Force -ErrorAction SilentlyContinue
+        New-Item -ItemType Directory -Force -Path "$dst\platform-tools" | Out-Null
+        Copy-Item -Force "$src\platform-tools\*" "$dst\platform-tools\"
+    }} catch {{}}
 }}
 Start-Process -FilePath $exe
 "#,
