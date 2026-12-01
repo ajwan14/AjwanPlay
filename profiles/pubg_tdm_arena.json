@@ -1,0 +1,181 @@
+{
+  "profile_name": "PUBG Mobile - TDM Arena",
+  "package_hint": "com.tencent.ig",
+  "version": 1,
+  "settings": {
+    "aim_toggle_key": "LCTRL",
+    "aim_activation_mode": "toggle",
+    "aim_sensitivity_x": 1.35,
+    "aim_sensitivity_y": 1.15,
+    "ads_sensitivity_scale": 0.70,
+    "mouse_smoothing": 0.0,
+    "scroll_swipe_distance": 0.075,
+    "hud_opacity": 0.40,
+    "cursor_unlock_keys": ["TAB", "M"]
+  },
+  "mappings": [
+    {
+      "id": "dpad_move",
+      "label": "Move (WASD)",
+      "kind": "dpad",
+      "x": 0.17,
+      "y": 0.72,
+      "radius": 0.11,
+      "up": "W",
+      "down": "S",
+      "left": "A",
+      "right": "D",
+      "walk_modifier": "LSHIFT",
+      "walk_radius_scale": 0.45
+    },
+    {
+      "id": "camera_aim",
+      "label": "Aim / Camera",
+      "kind": "aim_area",
+      "x": 0.68,
+      "y": 0.45,
+      "width": 0.35,
+      "height": 0.50,
+      "recenter_margin": 0.05
+    },
+    {
+      "id": "fire_primary",
+      "label": "Fire",
+      "kind": "tap",
+      "key": "MOUSE_LEFT",
+      "x": 0.115,
+      "y": 0.615,
+      "mode": "hold",
+      "require_aim_mode": true
+    },
+    {
+      "id": "ads_scope",
+      "label": "Scope / ADS",
+      "kind": "tap",
+      "key": "MOUSE_RIGHT",
+      "x": 0.825,
+      "y": 0.52,
+      "mode": "hold",
+      "require_aim_mode": true
+    },
+    {
+      "id": "jump",
+      "label": "Jump",
+      "kind": "tap",
+      "key": "SPACE",
+      "x": 0.915,
+      "y": 0.805,
+      "mode": "hold",
+      "require_aim_mode": false
+    },
+    {
+      "id": "crouch",
+      "label": "Crouch",
+      "kind": "tap",
+      "key": "C",
+      "x": 0.835,
+      "y": 0.895,
+      "mode": "tap",
+      "require_aim_mode": false
+    },
+    {
+      "id": "reload",
+      "label": "Reload",
+      "kind": "tap",
+      "key": "R",
+      "x": 0.775,
+      "y": 0.895,
+      "mode": "tap",
+      "require_aim_mode": false
+    },
+    {
+      "id": "peek_left",
+      "label": "Peek Left",
+      "kind": "tap",
+      "key": "Q",
+      "x": 0.145,
+      "y": 0.425,
+      "mode": "hold",
+      "require_aim_mode": false
+    },
+    {
+      "id": "peek_right",
+      "label": "Peek Right",
+      "kind": "tap",
+      "key": "E",
+      "x": 0.215,
+      "y": 0.425,
+      "mode": "hold",
+      "require_aim_mode": false
+    },
+    {
+      "id": "weapon_1",
+      "label": "Weapon 1",
+      "kind": "tap",
+      "key": "1",
+      "x": 0.44,
+      "y": 0.89,
+      "mode": "tap",
+      "require_aim_mode": false
+    },
+    {
+      "id": "weapon_2",
+      "label": "Weapon 2",
+      "kind": "tap",
+      "key": "2",
+      "x": 0.56,
+      "y": 0.89,
+      "mode": "tap",
+      "require_aim_mode": false
+    },
+    {
+      "id": "grenade",
+      "label": "Grenade",
+      "kind": "tap",
+      "key": "G",
+      "x": 0.66,
+      "y": 0.895,
+      "mode": "tap",
+      "require_aim_mode": false
+    },
+    {
+      "id": "ctx_firemode_w1",
+      "label": "Mode W1",
+      "kind": "tap",
+      "key": "B",
+      "x": 0.415,
+      "y": 0.82,
+      "mode": "tap",
+      "require_aim_mode": false,
+      "contextual": true,
+      "priority": 20,
+      "badge_offset": "center"
+    },
+    {
+      "id": "ctx_firemode_w2",
+      "label": "Mode W2",
+      "kind": "tap",
+      "key": "B",
+      "x": 0.535,
+      "y": 0.82,
+      "mode": "tap",
+      "require_aim_mode": false,
+      "contextual": true,
+      "priority": 20,
+      "badge_offset": "center"
+    },
+    {
+      "id": "ctx_scope_adjust",
+      "label": "Scope Adjust",
+      "kind": "tap",
+      "key": "SCROLL",
+      "x": 0.875,
+      "y": 0.45,
+      "mode": "tap",
+      "require_aim_mode": true,
+      "contextual": true,
+      "priority": 20,
+      "badge_offset": "center"
+    }
+  ]
+}

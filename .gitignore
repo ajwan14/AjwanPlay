@@ -1,0 +1,10 @@
+# Build artifacts
+pc-client/target/
+android-agent/build/
+portable/
+dist/
+screenshots/
+*.log
+*.exe
+*.jar
+!.github/

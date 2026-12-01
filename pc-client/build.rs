@@ -1,0 +1,21 @@
+use std::path::PathBuf;
+use std::process::Command;
+
+fn main() {
+    println!("cargo:rerun-if-changed=assets/ajwanplay.rc");
+    println!("cargo:rerun-if-changed=assets/ajwanplay.ico");
+
+    let out_dir = PathBuf::from(std::env::var("OUT_DIR").unwrap());
+    let res_obj = out_dir.join("ajwanplay_res.o");
+
+    let status = Command::new("windres")
+        .args(["assets/ajwanplay.rc", "-O", "coff", "-o"])
+        .arg(&res_obj)
+        .status();
+
+    if let Ok(st) = status {
+        if st.success() {
+            println!("cargo:rustc-link-arg={}", res_obj.display());
+        }
+    }
+}

@@ -1,0 +1,30 @@
+1 ICON "ajwanplay.ico"
+
+1 VERSIONINFO
+FILEVERSION 0,2,0,0
+PRODUCTVERSION 0,2,0,0
+FILEFLAGSMASK 0x3fL
+FILEFLAGS 0x0L
+FILEOS 0x40004L
+FILETYPE 0x1L
+FILESUBTYPE 0x0L
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "CompanyName", "ajwan1401\0"
+            VALUE "FileDescription", "AjwanPlay - Android Game Mirroring & Smart Keymapper\0"
+            VALUE "FileVersion", "0.2.0.0\0"
+            VALUE "InternalName", "ajwanplay.exe\0"
+            VALUE "LegalCopyright", "Copyright (c) 2026 ajwan1401\0"
+            VALUE "OriginalFilename", "AjwanPlay.exe\0"
+            VALUE "ProductName", "AjwanPlay\0"
+            VALUE "ProductVersion", "0.2.0.0\0"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END
