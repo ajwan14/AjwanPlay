@@ -1,6 +1,6 @@
 [package]
 name = "ajwanplay"
-version = "0.2.0"
+version = "0.1.0"
 edition = "2021"
 authors = ["ajwan1401"]
 description = "AjwanPlay - Low-latency Android-to-PC game mirroring & smart keymapper by ajwan1401"

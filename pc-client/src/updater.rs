@@ -10,12 +10,15 @@ pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UpdateConfig {
     pub update_url: String,
+    #[serde(default)]
+    pub last_asset_updated_at: String,
 }
 
 impl Default for UpdateConfig {
     fn default() -> Self {
         Self {
             update_url: "https://api.github.com/repos/ajwan14/AjwanPlay/releases/latest".to_string(),
+            last_asset_updated_at: String::new(),
         }
     }
 }
@@ -24,6 +27,8 @@ impl Default for UpdateConfig {
 struct GithubAsset {
     name: String,
     browser_download_url: String,
+    #[serde(default)]
+    updated_at: String,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -42,6 +47,8 @@ pub struct VersionManifest {
     pub sha256: String,
     #[serde(default)]
     pub notes: String,
+    #[serde(default)]
+    pub asset_updated_at: String,
 }
 
 pub fn config_path() -> PathBuf {
@@ -88,6 +95,16 @@ pub fn is_newer_version(remote: &str, local: &str) -> bool {
     parse(remote) > parse(local)
 }
 
+pub fn has_update(manifest: &VersionManifest, cfg: &UpdateConfig) -> bool {
+    if is_newer_version(&manifest.version, APP_VERSION) {
+        return true;
+    }
+    if !manifest.asset_updated_at.is_empty() && manifest.asset_updated_at != cfg.last_asset_updated_at {
+        return true;
+    }
+    false
+}
+
 pub fn check_for_update(url: &str) -> Result<VersionManifest, String> {
     validate_http_url(url)?;
     let out = Command::new("powershell")
@@ -126,6 +143,7 @@ pub fn parse_manifest_response(body: &str) -> Result<VersionManifest, String> {
             zip_url: asset.browser_download_url.clone(),
             sha256: String::new(),
             notes: gh.body.lines().next().unwrap_or("GitHub Release").to_string(),
+            asset_updated_at: asset.updated_at.clone(),
         });
     }
     Err("Format respon update tidak dikenali (bukan version.json atau GitHub Release)".to_string())
@@ -209,6 +227,12 @@ Start-Process -FilePath "$dst\AjwanPlay.exe"
         exe_dir.display()
     );
     fs::write(&script_path, script).map_err(|e| format!("{e}"))?;
+
+    let mut cfg = load_update_config();
+    if !manifest.asset_updated_at.is_empty() {
+        cfg.last_asset_updated_at = manifest.asset_updated_at.clone();
+        let _ = save_update_config(&cfg);
+    }
 
     Command::new("powershell")
         .creation_flags(CREATE_NO_WINDOW)

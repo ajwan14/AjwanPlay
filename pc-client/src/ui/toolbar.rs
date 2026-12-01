@@ -4,8 +4,8 @@ use crate::ui::theme::{
     ACCENT_AMBER, ACCENT_CYAN, ACCENT_GREEN, ACCENT_RED, BG_PANEL, TEXT_MUTED, TEXT_PRIMARY,
 };
 use crate::updater::{
-    check_for_update, download_and_apply_update, is_newer_version, save_update_config,
-    UpdateConfig, VersionManifest, APP_VERSION,
+    check_for_update, download_and_apply_update, has_update, save_update_config, UpdateConfig,
+    VersionManifest, APP_VERSION,
 };
 use egui::{Color32, RichText};
 
@@ -288,7 +288,7 @@ pub fn draw_about_modal(ctx: &egui::Context, open_flag: &mut bool) {
         .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
         .show(ctx, |ui| {
             ui.label(
-                RichText::new("AjwanPlay v0.2.0")
+                RichText::new(format!("AjwanPlay v{APP_VERSION}"))
                     .strong()
                     .size(16.0)
                     .color(ACCENT_CYAN),
@@ -345,7 +345,7 @@ pub fn draw_update_modal(ctx: &egui::Context, modal: &mut UpdateModalState) {
                     let _ = save_update_config(&modal.config);
                     match check_for_update(&modal.config.update_url) {
                         Ok(m) => {
-                            if is_newer_version(&m.version, APP_VERSION) {
+                            if has_update(&m, &modal.config) {
                                 modal.status_msg = format!("Update tersedia: v{} ({})", m.version, m.notes);
                                 modal.is_error = false;
                                 modal.latest = Some(m);

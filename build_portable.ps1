@@ -70,7 +70,7 @@ SOFTWARE.
 Set-Content -Encoding UTF8 -Path (Join-Path $PortableDir "LICENSE.txt") -Value $LicenseText
 
 $ReadmeText = @"
-AjwanPlay v0.2.0 (Portable Edition)
+AjwanPlay v0.1.0 (Portable Edition)
 Created by ajwan1401 | Copyright (c) 2026 ajwan1401
 
 Cara Pakai:
@@ -91,7 +91,7 @@ Set-Content -Encoding UTF8 -Path (Join-Path $PortableDir "README.txt") -Value $R
 
 Write-Host "[4/5] Creating distributable ZIP archive & version.json..."
 New-Item -ItemType Directory -Force -Path $DistDir | Out-Null
-$ZipName = "AjwanPlay-v0.2.0-win64-portable.zip"
+$ZipName = "AjwanPlay-v0.1.0-win64-portable.zip"
 $ZipPath = Join-Path $DistDir $ZipName
 Compress-Archive -Path "$PortableDir\*" -DestinationPath $ZipPath -Force
 
@@ -100,7 +100,7 @@ $LanIp = (Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -no
 if (-not $LanIp) { $LanIp = "127.0.0.1" }
 
 $VersionManifest = @{
-    version = "0.2.0"
+    version = "0.1.0"
     zip_url = "http://${LanIp}:8787/$ZipName"
     sha256  = $Sha256
     notes   = "AjwanPlay Portable by ajwan1401"
