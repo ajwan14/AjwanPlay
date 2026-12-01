@@ -72,7 +72,7 @@ pub fn draw_editor_panels(
             ui.add_space(4.0);
 
             ui.columns(2, |cols| {
-                if cols[0].button("○ Tap / Hold").clicked() {
+                if cols[0].button("+ Tap / Hold").clicked() {
                     let id = format!("tap_{}", profile_mgr.active.mappings.len() + 1);
                     profile_mgr.add_widget(MappingWidget::Tap {
                         id: id.clone(),
@@ -89,7 +89,7 @@ pub fn draw_editor_panels(
                     });
                     editor.selected_id = Some(id);
                 }
-                if cols[1].button("⊕ D-Pad WASD").clicked() {
+                if cols[1].button("+ D-Pad WASD").clicked() {
                     let id = format!("dpad_{}", profile_mgr.active.mappings.len() + 1);
                     profile_mgr.add_widget(MappingWidget::Dpad {
                         id: id.clone(),
@@ -106,7 +106,7 @@ pub fn draw_editor_panels(
                     });
                     editor.selected_id = Some(id);
                 }
-                if cols[0].button("🎯 Aim Area").clicked() {
+                if cols[0].button("+ Aim Area").clicked() {
                     let id = format!("aim_{}", profile_mgr.active.mappings.len() + 1);
                     profile_mgr.add_widget(MappingWidget::AimArea {
                         id: id.clone(),
@@ -119,7 +119,7 @@ pub fn draw_editor_panels(
                     });
                     editor.selected_id = Some(id);
                 }
-                if cols[1].button("👁 Free-Look").clicked() {
+                if cols[1].button("+ Free-Look").clicked() {
                     let id = format!("freelook_{}", profile_mgr.active.mappings.len() + 1);
                     profile_mgr.add_widget(MappingWidget::FreeLook {
                         id: id.clone(),
@@ -132,7 +132,7 @@ pub fn draw_editor_panels(
                     editor.selected_id = Some(id);
                 }
             });
-            if ui.button("📦 Loot List (F, G, H, J, K, L)").clicked() {
+            if ui.button("+ Loot List (F, G, H)").clicked() {
                 let id = format!("loot_{}", profile_mgr.active.mappings.len() + 1);
                 profile_mgr.add_widget(MappingWidget::LootList {
                     id: id.clone(),
@@ -621,7 +621,7 @@ pub fn draw_editor_canvas(
                 painter.text(
                     center,
                     Align2::CENTER_CENTER,
-                    format!("🎯 AIM ({})", profile_mgr.active.settings.aim_toggle_key),
+                    format!("AIM ({})", profile_mgr.active.settings.aim_toggle_key),
                     FontId::proportional(13.0),
                     accent,
                 );

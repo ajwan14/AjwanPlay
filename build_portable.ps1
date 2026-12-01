@@ -100,10 +100,11 @@ $LanIp = (Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -no
 if (-not $LanIp) { $LanIp = "127.0.0.1" }
 
 $VersionManifest = @{
-    version = "0.1.0"
-    zip_url = "http://${LanIp}:8787/$ZipName"
-    sha256  = $Sha256
-    notes   = "AjwanPlay Portable by ajwan1401"
+    version  = "0.1.0"
+    build_id = if ($env:AJWAN_BUILD_ID) { $env:AJWAN_BUILD_ID } else { "" }
+    zip_url  = "http://${LanIp}:8787/$ZipName"
+    sha256   = $Sha256
+    notes    = "AjwanPlay Portable by ajwan1401"
 } | ConvertTo-Json -Depth 3
 Set-Content -Encoding UTF8 -Path (Join-Path $DistDir "version.json") -Value $VersionManifest
 

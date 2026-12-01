@@ -5,7 +5,7 @@ use crate::ui::theme::{
 };
 use crate::updater::{
     check_for_update, download_and_apply_update, has_update, save_update_config, UpdateConfig,
-    VersionManifest, APP_VERSION,
+    VersionManifest, APP_VERSION, BUILD_ID,
 };
 use egui::{Color32, RichText};
 
@@ -89,7 +89,7 @@ pub fn draw_top_toolbar(
                     ui.label(RichText::new("●").color(ACCENT_RED));
                     ui.label(RichText::new("Menunggu HP...").color(TEXT_MUTED).size(12.0));
                 }
-                if ui.small_button("📶 Wi-Fi").on_hover_text("Hubungkan Wireless ADB").clicked() {
+                if ui.small_button("Wi-Fi").on_hover_text("Hubungkan Wireless ADB").clicked() {
                     actions.open_wireless_modal = true;
                 }
                 ui.separator();
@@ -120,9 +120,9 @@ pub fn draw_top_toolbar(
 
                 let aim_key = &profile_mgr.active.settings.aim_toggle_key;
                 let (aim_txt, aim_col) = if aim_mode {
-                    (format!("🎯 Aim: ON ({aim_key})"), ACCENT_RED)
+                    (format!("AIM: ON ({aim_key})"), ACCENT_RED)
                 } else {
-                    (format!("🖱 Bebas ({aim_key})"), Color32::from_rgb(70, 78, 98))
+                    (format!("BEBAS ({aim_key})"), Color32::from_rgb(64, 72, 92))
                 };
                 let aim_btn = egui::Button::new(RichText::new(aim_txt).color(Color32::WHITE).strong())
                     .fill(aim_col);
@@ -131,55 +131,54 @@ pub fn draw_top_toolbar(
                 }
 
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.button("ⓘ").on_hover_text("Tentang Aplikasi").clicked() {
+                    if ui.button("Info").on_hover_text("Tentang AjwanPlay").clicked() {
                         actions.open_about_modal = true;
                     }
-                    if ui.button("🔄").on_hover_text("Cek Update (LAN / Private VPN)").clicked() {
+                    if ui.button("Update").on_hover_text("Cek Update (GitHub Releases)").clicked() {
                         actions.open_update_modal = true;
                     }
 
-                    let fs_label = if fullscreen { "🗗 Exit" } else { "⛶ Full" };
+                    let fs_label = if fullscreen { "Exit Full" } else { "Full" };
                     if ui.button(fs_label).on_hover_text("Fullscreen (F11)").clicked() {
                         actions.toggle_fullscreen = true;
                     }
 
-                    if ui.button("📷").on_hover_text("Screenshot PNG").clicked() {
+                    if ui.button("Shot").on_hover_text("Screenshot PNG").clicked() {
                         actions.take_screenshot = true;
                     }
 
-                    let scr_txt = if phone_screen_on { "📱 ON" } else { "📱 OFF" };
+                    let scr_txt = if phone_screen_on { "HP:ON" } else { "HP:OFF" };
                     if ui.button(scr_txt).on_hover_text("Layar HP (F3)").clicked() {
                         actions.toggle_phone_screen = true;
                     }
 
-                    let aud_txt = if audio_muted { "🔇" } else { "🔊" };
+                    let aud_txt = if audio_muted { "Mute" } else { "Audio" };
                     if ui.button(aud_txt).on_hover_text("Audio (F5)").clicked() {
                         actions.toggle_audio = true;
                     }
 
                     ui.add(
                         egui::Slider::new(&mut profile_mgr.active.settings.hud_opacity, 0.05..=1.0)
-                            .show_value(false)
-                            .text("HUD"),
+                            .show_value(false),
                     )
                     .on_hover_text("Opasitas Key-Hint HUD");
 
-                    let hud_txt = if show_hud { "👁 ON" } else { "👁 OFF" };
+                    let hud_txt = if show_hud { "HUD:ON" } else { "HUD:OFF" };
                     if ui.button(hud_txt).on_hover_text("Key-Hint HUD (F2)").clicked() {
                         actions.toggle_hud = true;
                     }
 
                     let ed_btn = if editor_mode {
-                        egui::Button::new(RichText::new("⌨ Tutup Editor").color(Color32::BLACK).strong())
+                        egui::Button::new(RichText::new("Tutup Editor").color(Color32::BLACK).strong())
                             .fill(ACCENT_CYAN)
                     } else {
-                        egui::Button::new("⌨ Keybinds (F12)")
+                        egui::Button::new("Keybinds (F12)")
                     };
                     if ui.add(ed_btn).clicked() {
                         actions.toggle_editor = true;
                     }
 
-                    if ui.button("🎯 Sens").on_hover_text("Pengaturan Sensitivitas Mouse & Scroll").clicked() {
+                    if ui.button("Sens").on_hover_text("Pengaturan Sensitivitas Mouse & Scroll").clicked() {
                         actions.open_sens_modal = true;
                     }
                 });
@@ -194,7 +193,7 @@ pub fn draw_wireless_modal(ctx: &egui::Context, modal: &mut WirelessModalState) 
         return;
     }
     let mut open = modal.open;
-    egui::Window::new("📶 Wireless ADB Pairing & Connect")
+    egui::Window::new("Wireless ADB Pairing & Connect")
         .open(&mut open)
         .collapsible(false)
         .resizable(false)
@@ -251,7 +250,7 @@ pub fn draw_sensitivity_modal(
         return;
     }
     let mut open = *open_flag;
-    egui::Window::new("🎯 Mouse Sensitivity & Scroll")
+    egui::Window::new("Mouse Sensitivity & Scroll")
         .open(&mut open)
         .collapsible(false)
         .resizable(false)
@@ -266,7 +265,7 @@ pub fn draw_sensitivity_modal(
             ui.add_space(6.0);
             ui.horizontal(|ui| {
                 if ui
-                    .add(egui::Button::new(RichText::new("✔ Simpan").color(Color32::BLACK).strong()).fill(ACCENT_GREEN))
+                    .add(egui::Button::new(RichText::new("Simpan").color(Color32::BLACK).strong()).fill(ACCENT_GREEN))
                     .clicked()
                 {
                     let _ = profile_mgr.save_active();
@@ -281,14 +280,14 @@ pub fn draw_about_modal(ctx: &egui::Context, open_flag: &mut bool) {
         return;
     }
     let mut open = *open_flag;
-    egui::Window::new("ⓘ Tentang AjwanPlay")
+    egui::Window::new("Tentang AjwanPlay")
         .open(&mut open)
         .collapsible(false)
         .resizable(false)
         .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
         .show(ctx, |ui| {
             ui.label(
-                RichText::new(format!("AjwanPlay v{APP_VERSION}"))
+                RichText::new(format!("AjwanPlay v{APP_VERSION} ({BUILD_ID})"))
                     .strong()
                     .size(16.0)
                     .color(ACCENT_CYAN),
@@ -321,14 +320,14 @@ pub fn draw_update_modal(ctx: &egui::Context, modal: &mut UpdateModalState) {
         return;
     }
     let mut open = modal.open;
-    egui::Window::new("🔄 Auto-Update AjwanPlay (GitHub Releases)")
+    egui::Window::new("Auto-Update AjwanPlay (GitHub Releases)")
         .open(&mut open)
         .collapsible(false)
         .resizable(false)
         .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
         .show(ctx, |ui| {
             ui.label(
-                RichText::new(format!("Versi Terpasang: v{APP_VERSION}"))
+                RichText::new(format!("Versi Terpasang: v{APP_VERSION} ({BUILD_ID})"))
                     .strong()
                     .color(ACCENT_CYAN),
             );
@@ -341,7 +340,7 @@ pub fn draw_update_modal(ctx: &egui::Context, modal: &mut UpdateModalState) {
             ui.text_edit_singleline(&mut modal.config.update_url);
             ui.add_space(6.0);
             ui.horizontal(|ui| {
-                if ui.button("🔍 Cek Update").clicked() {
+                if ui.button("Cek Update").clicked() {
                     let _ = save_update_config(&modal.config);
                     match check_for_update(&modal.config.update_url) {
                         Ok(m) => {
@@ -365,7 +364,7 @@ pub fn draw_update_modal(ctx: &egui::Context, modal: &mut UpdateModalState) {
                 if let Some(ref m) = modal.latest.clone() {
                     if ui
                         .add(
-                            egui::Button::new(RichText::new("⬇ Install Update").color(Color32::BLACK).strong())
+                            egui::Button::new(RichText::new("Install Update").color(Color32::BLACK).strong())
                                 .fill(ACCENT_GREEN),
                         )
                         .clicked()

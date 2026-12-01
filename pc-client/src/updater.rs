@@ -6,6 +6,7 @@ use std::process::Command;
 
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
+pub const BUILD_ID: &str = env!("AJWAN_BUILD_ID");
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UpdateConfig {
@@ -43,6 +44,8 @@ struct GithubRelease {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct VersionManifest {
     pub version: String,
+    #[serde(default)]
+    pub build_id: String,
     pub zip_url: String,
     pub sha256: String,
     #[serde(default)]
@@ -96,13 +99,38 @@ pub fn is_newer_version(remote: &str, local: &str) -> bool {
 }
 
 pub fn has_update(manifest: &VersionManifest, cfg: &UpdateConfig) -> bool {
-    if is_newer_version(&manifest.version, APP_VERSION) {
+    has_update_for(manifest, cfg, APP_VERSION, BUILD_ID)
+}
+
+pub fn has_update_for(
+    manifest: &VersionManifest,
+    cfg: &UpdateConfig,
+    local_version: &str,
+    local_build_id: &str,
+) -> bool {
+    if is_newer_version(&manifest.version, local_version) {
+        return true;
+    }
+    if !manifest.build_id.is_empty() && manifest.build_id != local_build_id {
         return true;
     }
     if !manifest.asset_updated_at.is_empty() && manifest.asset_updated_at != cfg.last_asset_updated_at {
         return true;
     }
     false
+}
+
+fn extract_build_id(body: &str) -> String {
+    for line in body.lines() {
+        let trimmed = line.trim();
+        if let Some(rest) = trimmed.strip_prefix("Build ID:") {
+            let id = rest.trim();
+            if !id.is_empty() {
+                return id.to_string();
+            }
+        }
+    }
+    String::new()
 }
 
 pub fn check_for_update(url: &str) -> Result<VersionManifest, String> {
@@ -140,6 +168,7 @@ pub fn parse_manifest_response(body: &str) -> Result<VersionManifest, String> {
             .ok_or_else(|| "Asset .zip tidak ditemukan di GitHub Release".to_string())?;
         return Ok(VersionManifest {
             version: gh.tag_name.trim_start_matches('v').to_string(),
+            build_id: extract_build_id(&gh.body),
             zip_url: asset.browser_download_url.clone(),
             sha256: String::new(),
             notes: gh.body.lines().next().unwrap_or("GitHub Release").to_string(),
@@ -268,14 +297,33 @@ mod tests {
     fn github_release_json_parses_to_manifest() {
         let gh_json = r#"{
             "tag_name": "v0.2.1",
-            "body": "Fix aim & loot\r\nDetails...",
+            "body": "Fix aim & loot\r\nBuild ID: b20261201-164500\r\nDetails...",
             "assets": [
                 {"name": "AjwanPlay-v0.2.1-win64-portable.zip", "browser_download_url": "https://github.com/ajwan1401/AjwanPlay/releases/download/v0.2.1/AjwanPlay-v0.2.1-win64-portable.zip"}
             ]
         }"#;
         let m = parse_manifest_response(gh_json).unwrap();
         assert_eq!(m.version, "0.2.1");
+        assert_eq!(m.build_id, "b20261201-164500");
         assert!(m.zip_url.ends_with(".zip"));
         assert_eq!(m.notes, "Fix aim & loot");
+    }
+
+    #[test]
+    fn same_version_different_build_id_triggers_update() {
+        let manifest = VersionManifest {
+            version: "0.1.0".to_string(),
+            build_id: "b20261201-170000".to_string(),
+            zip_url: "https://example.com/app.zip".to_string(),
+            sha256: String::new(),
+            notes: String::new(),
+            asset_updated_at: String::new(),
+        };
+        let cfg = UpdateConfig {
+            update_url: "https://example.com/latest".to_string(),
+            last_asset_updated_at: String::new(),
+        };
+        assert!(has_update_for(&manifest, &cfg, "0.1.0", "b20261201-160000"));
+        assert!(!has_update_for(&manifest, &cfg, "0.1.0", "b20261201-170000"));
     }
 }

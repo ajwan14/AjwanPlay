@@ -10,6 +10,10 @@ if (-not $Token) {
     throw "Set `$env:GITHUB_TOKEN terlebih dahulu atau kirim parameter -Token"
 }
 
+$BuildId = "b" + [DateTimeOffset]::UtcNow.ToString("yyyyMMdd-HHmmss")
+$env:AJWAN_BUILD_ID = $BuildId
+Write-Host "Building AjwanPlay $Tag (Build ID: $BuildId)..."
+
 & powershell -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "build_portable.ps1")
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
@@ -28,7 +32,12 @@ $hdr = @{
 $rel = $null
 try {
     $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/$Owner/$Repo/releases/tags/$Tag" -Headers $hdr
-    Write-Host "Mengganti asset pada release yang sudah ada ($Tag)..."
+    Write-Host "Mengganti asset & Build ID pada release yang sudah ada ($Tag -> $BuildId)..."
+    $patchBody = @{
+        name = "AjwanPlay $Tag (Build $BuildId)"
+        body = "AjwanPlay $Tag Portable by ajwan1401`nBuild ID: $BuildId`n- Clean UI/UX tanpa missing-glyph icon`n- Koneksi HP stabil (60fps + clean socket)`n- Smart Loot F/G/H, Smart Fire Mode B, Scope Adjust Scroll"
+    } | ConvertTo-Json
+    $rel = Invoke-RestMethod -Method Patch -Uri "https://api.github.com/repos/$Owner/$Repo/releases/$($rel.id)" -Headers $hdr -Body $patchBody -ContentType "application/json"
     foreach ($a in $rel.assets) {
         Invoke-RestMethod -Method Delete -Uri "https://api.github.com/repos/$Owner/$Repo/releases/assets/$($a.id)" -Headers $hdr | Out-Null
     }
@@ -36,8 +45,8 @@ try {
     Write-Host "Membuat release awal $Tag..."
     $relBody = @{
         tag_name   = $Tag
-        name       = "AjwanPlay $Tag (Portable)"
-        body       = "AjwanPlay Portable by ajwan1401 (Auto-Replace Release)"
+        name       = "AjwanPlay $Tag (Build $BuildId)"
+        body       = "AjwanPlay $Tag Portable by ajwan1401`nBuild ID: $BuildId"
         draft      = $false
         prerelease = $false
     } | ConvertTo-Json
